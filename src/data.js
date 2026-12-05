@@ -1,0 +1,2 @@
+// Sample list. Replaced by the states and lgas tables in the location seed.
+export const LOC={Lagos:['Ikeja','Surulere','Eti-Osa','Alimosho','Kosofe'],Kano:['Kano Municipal','Nasarawa','Fagge','Dala','Gwale','Tarauni'],Ekiti:['Oye','Ado-Ekiti','Ikole','Ikere','Ijero'],Oyo:['Ibadan North','Ibadan South-West','Ogbomosho North','Oluyole'],FCT:['Abuja Municipal','Gwagwalada','Bwari','Kuje'],Rivers:['Port Harcourt','Obio/Akpor','Eleme']}
