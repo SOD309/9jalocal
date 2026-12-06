@@ -18,7 +18,7 @@ export default function Home({cats,setF,openWorker,openCustomer,openLogin,childr
           <select aria-label="State" value={q.state} onChange={e=>setQ({...q,state:e.target.value})}><option value="">Any state</option>{Object.keys(LOC).map(s=><option key={s}>{s}</option>)}</select>
           <button className="p">Search</button>
         </form>
-        <div className="trust"><span>Free for customers</span><span>Real worker profiles</span><span>Pay the worker directly</span></div>
+        <div className="trust"><span>Pay only to connect</span><span>Real worker profiles</span><span>Pay the worker directly</span></div>
         <div className="reg"><button className="p" onClick={openWorker}>Register as a worker</button><button onClick={openCustomer}>Register to find workers</button><span className="meta">Already registered? <a href="#" onClick={e=>{e.preventDefault();openLogin()}}>Log in</a></span></div>
       </div>
       <aside className="vis"><h3>Search as specifically as you need</h3>
@@ -31,9 +31,9 @@ export default function Home({cats,setF,openWorker,openCustomer,openLogin,childr
       <div className="steps">{STEPS.map(([t,d],i)=><div key={t} className="step"><i>{i+1}</i><b>{t}</b><p>{d}</p></div>)}</div></section>
     <section className="wrap sec two">
       <div className="box"><h3>For customers</h3><ul><li>Find workers in your own neighbourhood</li><li>See skills, experience and prices first</li><li>Agree price and payment directly</li></ul></div>
-      <div className="box"><h3>For workers</h3><ul><li>Create a free profile in minutes</li><li>Be found by customers in your area</li><li>Get messages from customers in your inbox</li><li>Hide or show your profile any time</li></ul></div>
+      <div className="box"><h3>For workers</h3><ul><li>Start with a 7-day free trial</li><li>Be found by customers in your area</li><li>Get messages from customers in your inbox</li><li>Hide or show your profile any time</li></ul></div>
     </section>
-    <section className="cta"><div className="wrap"><h2>Are you a skilled worker?</h2><p>Create your profile and let customers in your area find you.</p><button className="gold" onClick={openWorker}>Offer your service</button></div></section>
+    <section className="cta"><div className="wrap"><h2>Are you a skilled worker?</h2><p>Create your profile, free for 7 days, and let customers in your area find you.</p><button className="gold" onClick={openWorker}>Offer your service</button></div></section>
     <footer><div className="wrap"><span className="logo">9ja<b>Local</b></span><span className="meta">Customers and workers agree on price and payment directly.</span></div></footer>
   </>
 }

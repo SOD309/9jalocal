@@ -209,3 +209,8 @@ a.logo{text-decoration:none;color:inherit}
 .acct{position:relative}.amenu{position:absolute;right:0;top:52px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;display:grid;gap:4px;z-index:10;min-width:170px;box-shadow:0 12px 28px -14px rgba(0,0,0,.5)}
 .amenu button{border:0;background:none;text-align:left}
 .svr{display:flex;gap:10px;align-items:center;margin:6px 0}.svr img{width:48px;height:48px;border-radius:8px;object-fit:cover}.svr div{flex:1}
+.coinchip{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-weight:700;white-space:nowrap}
+.txr{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.banner{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-color:var(--gold);background:color-mix(in srgb,var(--gold) 18%,var(--card))}
+.banner.bad{border-color:var(--err);background:color-mix(in srgb,var(--err) 12%,var(--card))}
+.toast{position:sticky;top:0;z-index:50;cursor:pointer}

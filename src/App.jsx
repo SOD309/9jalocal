@@ -5,6 +5,7 @@ import {LOC} from './data'
 
 const waNum=n=>n.replace(/\D/g,'').replace(/^0/,'234')
 const grad=n=>{let h=0;for(const c of n)h=(h*31+c.charCodeAt(0))%360;return `linear-gradient(135deg,hsl(${h} 55% 36%),hsl(${(h+45)%360} 60% 50%))`}
+const CONNECT_COST=150,COIN_MIN=200,SUB=500
 const naira=p=>p?`From ₦${Number(p).toLocaleString()}`:'Ask for price'
 function shrink(file,W=600){return new Promise((res,rej)=>{const r=new FileReader();r.onerror=rej;r.onload=()=>{const img=new Image();img.onerror=rej;img.onload=()=>{const sc=Math.min(1,W/img.width),c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);c.getContext('2d').drawImage(img,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.75))};img.src=r.result};r.readAsDataURL(file)})}
 const nameOf=u=>u?.user_metadata?.full_name||u?.email||'User'
@@ -17,6 +18,14 @@ export default function App(){
   const [want,setWant]=useState(false)
   const [chat,setChat]=useState(null)
   const [view,setView]=useState('home')
+  const [toast,setToast]=useState('')
+  const [payRef]=useState(()=>{const p=new URLSearchParams(window.location.search);return p.get('reference')||p.get('trxref')})
+  const verified=useRef(false)
+  useEffect(()=>{
+    if(!payRef||!session||verified.current)return
+    verified.current=true
+    api.verifyPayment(payRef).then(r=>{setToast(r.ok?'Payment confirmed. Thank you!':(r.error||'We could not confirm that payment yet.'));if(r.kind==='subscription')setView('dash');setVer(v=>v+1);window.history.replaceState({},'',window.location.pathname)})
+  },[payRef,session])
   const [ver,setVer]=useState(0)
   const [f,setF]=useState({cat:'',state:'',lga:'',town:''})
   useEffect(()=>{api.categories().then(setCats)},[])
@@ -43,6 +52,7 @@ export default function App(){
         <button onClick={()=>{api.signOut();setView('home')}}>Log out</button></>
       :<><button onClick={()=>setModal('login')}>Log in</button><button onClick={()=>setModal('join-customer')}>Register to find workers</button><button className="p" onClick={()=>setModal('join-worker')}>Register as a worker</button></>}</nav></header>}
     {api.mode==='local'&&<div className="demo">Demo mode: data is saved in this browser only. Connect Supabase later to go live.</div>}
+    {toast&&<div className="demo toast" role="status" onClick={()=>setToast('')}>{toast}</div>}
     {shell?<CustomerApp user={session.user} cats={cats} ver={ver} onMessage={startChat} openThread={t=>{setChat(t);setModal('chat')}} logout={()=>{api.signOut();setView('home')}}/>:view==='dash'&&session&&role?<Dashboard user={session.user} close={()=>setView('home')} setVer={setVer} viewOnSite={viewOnSite} logout={()=>{api.signOut();setView('home')}}/>:
     <Home cats={cats} setF={setF} openWorker={offer} openCustomer={()=>setModal('join-customer')} openLogin={()=>setModal('login')}><Search session={session} f={f} setF={setF} cats={cats} ver={ver} onMessage={startChat}/></Home>}
     {modal==='profile'&&session?<WorkerForm user={session.user} close={()=>setModal(null)} onSaved={()=>{setF({cat:'',state:'',lga:'',town:''});setVer(v=>v+1);setTimeout(()=>document.getElementById('results')?.scrollIntoView({behavior:'smooth'}),150)}}/>
@@ -206,8 +216,8 @@ function Inbox({me,close,open,inline}){
 }
 
 const FIELDS=['headline','photo_url','display_name','category_id','bio','skills','experience_years','starting_price','town','street_address','whatsapp_number']
-const WNAV=[['overview','Dashboard','🏠'],['profile','My Profile','👤'],['services','My Services','🧰'],['orders','Orders & Requests','📋'],['messages','Messages','💬'],['reviews','Reviews & Ratings','⭐'],['earnings','Earnings','👛'],['plan','Upgrade Plan','👑'],['settings','Settings','⚙️'],['help','Help & Support','❓']]
-const WSOON={orders:['Orders & Requests','Customers sending you job requests, and you accepting them, is coming soon. For now, customers reach you through Messages.'],reviews:['Reviews & Ratings','Verified customer reviews are coming soon, so every rating will come from a real customer.'],earnings:['Earnings','Payments are not part of this version. You and your customer agree on price and payment directly.'],plan:['Upgrade Plan','Paid plans with extra visibility are coming later. Listing is free during the pilot.']}
+const WNAV=[['overview','Dashboard','🏠'],['profile','My Profile','👤'],['services','My Services','🧰'],['orders','Orders & Requests','📋'],['messages','Messages','💬'],['reviews','Reviews & Ratings','⭐'],['earnings','Earnings','👛'],['plan','Subscription','👑'],['settings','Settings','⚙️'],['help','Help & Support','❓']]
+const WSOON={orders:['Orders & Requests','Customers sending you job requests, and you accepting them, is coming soon. For now, customers reach you through Messages.'],reviews:['Reviews & Ratings','Verified customer reviews are coming soon, so every rating will come from a real customer.'],earnings:['Earnings','Payments are not part of this version. You and your customer agree on price and payment directly.']}
 
 function SvcCard({s,onEdit,onFlip,onDel}){
   const on=s.is_active!==false
@@ -233,14 +243,16 @@ function SvcForm({s,onSave,close}){
 
 function Dashboard({user,close,setVer,viewOnSite,logout}){
   const [tab,setTab]=useState('overview'),[w,setW]=useState(undefined),[n,setN]=useState(0),[dn,setDn]=useState(0),[th,setTh]=useState([])
-  const [active,setActive]=useState(null),[svcQ,setSvcQ]=useState(''),[menu,setMenu]=useState(false),[edit,setEdit]=useState(null)
+  const [active,setActive]=useState(null),[svcQ,setSvcQ]=useState(''),[menu,setMenu]=useState(false),[edit,setEdit]=useState(null),[sub,setSub]=useState(null)
   useEffect(()=>{api.getMyWorker(user.id).then(x=>setW(x||null))},[user.id,n])
+  useEffect(()=>{api.subscription().then(setSub)},[user.id,n])
   useEffect(()=>{const l=()=>api.inbox(user.id).then(setTh);l();const i=setInterval(l,5000);return()=>clearInterval(i)},[user.id])
   const have=k=>w&&w[k]!==''&&w[k]!=null
   const pct=w?Math.round(FIELDS.filter(have).length/FIELDS.length*100):0
   const nm=w?.business_name||w?.display_name||nameOf(user)
   const first=(nameOf(user)||'').split(' ')[0]
   const svcs=w?.services||[]
+  const live=!!w?.is_active&&sub?.status!=='expired'
   const other=t=>t.workerId===user.id?t.customerName:t.workerName
   const go=t=>{setTab(t);setMenu(false);window.scrollTo(0,0)}
   async function toggle(){await api.saveWorker(user.id,{...w,is_active:!w.is_active});setVer(v=>v+1);setN(x=>x+1)}
@@ -275,17 +287,18 @@ function Dashboard({user,close,setVer,viewOnSite,logout}){
       {tab==='overview'&&(w===undefined?null:!w?
         <div className="panel"><h2 style={{margin:'0 0 6px'}}>Welcome, {first}</h2><p className="meta" style={{marginTop:0}}>Create your worker profile so customers can find and message you.</p><button className="p" onClick={()=>go('profile')}>Create my profile</button></div>
       :<>
+        {sub&&sub.status!=='active'&&<div className={'panel banner'+(sub.status==='expired'?' bad':'')}><div><b>{sub.status==='expired'?'Your profile is hidden from customers':`Free trial: ${sub.daysLeft} day${sub.daysLeft===1?'':'s'} left`}</b><div className="meta">{sub.status==='expired'?'Subscribe to appear in search again.':`Then ₦${SUB} per month keeps you visible to customers.`}</div></div><button className="p" onClick={()=>go('plan')}>Subscribe ₦{SUB}/month</button></div>}
         <div className="panel prof">{avatar}
           <div style={{flex:1,minWidth:180}}><h2 style={{margin:0}}>{nm}</h2><div>{w.headline}</div>
             <div className="meta">📍 {[w.town,w.lga,w.state].filter(Boolean).join(', ')} &nbsp;|&nbsp; ⭐ No reviews yet</div>
-            <span className={'badge'+(w.is_active?'':' off')}>● {w.is_active?'Active':'Hidden'}</span></div>
-          <div className="vis2"><b>Your profile is {w.is_active?'visible':'hidden'}</b><span className="meta">{w.is_active?'Customers can find you in search results':'Customers cannot find you right now'}</span>
+            <span className={'badge'+(live?'':' off')}>● {live?'Active':'Hidden'}</span></div>
+          <div className="vis2"><b>Your profile is {live?'visible':'hidden'}</b><span className="meta">{live?'Customers can find you in search results':sub?.status==='expired'?'Your subscription has ended':'Customers cannot find you right now'}</span>
             <div className="act"><button onClick={()=>viewOnSite(w)}>View profile →</button><button onClick={toggle}>{w.is_active?'Hide profile':'Show profile'}</button></div></div></div>
         <div className="stats">
           <div className="stat w s1"><span className="sic">💬</span><div><b>{th.length}</b><span>Conversations</span></div></div>
           <div className="stat w s2"><span className="sic">🧰</span><div><b>{svcs.length}</b><span>Services listed</span></div></div>
           <div className="stat w s3"><span className="sic">✅</span><div><b>{pct}%</b><span>Profile complete</span></div></div>
-          <div className="stat w s4"><span className="sic">👁️</span><div><b>{w.is_active?'Visible':'Hidden'}</b><span>In search results</span></div></div></div>
+          <div className="stat w s4"><span className="sic">👁️</span><div><b>{live?'Visible':'Hidden'}</b><span>In search results</span></div></div></div>
         <div className="cols"><div style={{display:'grid',gap:14,minWidth:0}}>
           <div className="panel"><div className="row2"><h3 style={{margin:0}}>↗ Recent Messages</h3><button className="lnk" onClick={()=>go('messages')}>View All Messages →</button></div>
             {th.length?th.slice(0,4).map(t=><button key={t.workerId+t.customerId} className="rmrow" onClick={()=>{setActive(t);go('messages')}}><Av name={other(t)} size={42}/><div className="mtxt"><b>{other(t)}</b><div className="meta" style={{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{t.last}</div></div><span className="meta">{listTime(t.at)}</span><span className={'pill2'+(t.unread?' new':'')}>{t.unread?'New':'Read'}</span><span aria-hidden="true">›</span></button>)
@@ -311,6 +324,7 @@ function Dashboard({user,close,setVer,viewOnSite,logout}){
           {fs.length?<div className="svgrid">{cards(fs)}</div>:<div className="empty" style={{marginTop:10}}>{svcs.length?'No services match your search.':'No services yet. Add what you offer, with a photo and a starting price, so customers can see it.'}</div>}</div>)}
       {tab==='messages'&&<MessagesPane me={user.id} active={active} setActive={setActive}/>}
       {tab==='settings'&&<Account user={user}/>}
+      {tab==='plan'&&<Subscription sub={sub} onChange={()=>setN(x=>x+1)}/>}
       {WSOON[tab]&&<div className="panel"><h2 style={{margin:'0 0 6px'}}>{WSOON[tab][0]}</h2><p className="meta" style={{marginTop:0}}>{WSOON[tab][1]}</p><button className="p" onClick={()=>go('overview')}>Back to dashboard</button></div>}
       {tab==='help'&&<div className="panel"><h2 style={{margin:'0 0 8px'}}>Help &amp; Support</h2>
         <h3>How do customers find me?</h3><p className="meta">They search by service and location, or browse worker cards. Keep your profile complete, with a photo, headline and services, to stand out.</p>
@@ -338,10 +352,10 @@ function Account({user}){
   </div>
 }
 
-function useWorkers(load,deps,session){
+function useWorkers(load,deps,session,ck){
   const [rows,setRows]=useState([]),[contacts,setContacts]=useState({}),[busy,setBusy]=useState(true),[err,setErr]=useState('')
   useEffect(()=>{setBusy(true);load().then(({rows,error})=>{setErr(error||'');setRows(rows||[]);setBusy(false)})},deps)
-  useEffect(()=>{if(!session||!rows.length){setContacts({});return}api.contacts(rows.map(r=>r.id)).then(setContacts)},[session,rows])
+  useEffect(()=>{if(!session||!rows.length){setContacts({});return}api.contacts(rows.map(r=>r.id)).then(setContacts)},[session,rows,ck])
   return {rows,contacts,busy,err}
 }
 const STEM={plumbers:'plumb',electricians:'electric',carpenters:'carpent',painters:'paint',builders:'build',cleaners:'clean',drivers:'driv','it & tech':'tech'}
@@ -355,7 +369,7 @@ function refine(rows,kw,sort){
   if(sort==='az')r.sort((a,b)=>nm(a).localeCompare(nm(b)))
   return r
 }
-function WCard({w,contact,fav,onFav,onOpen,onMessage}){
+function WCard({w,contact,fav,onFav,onOpen,onMessage,connected,onConnect}){
   const nm=w.business_name||w.display_name||'Worker'
   return <article className="wc">
     <button className="wimg" onClick={()=>onOpen(w)} aria-label={`View ${nm}`}>{w.photo_url?<img src={w.photo_url} alt="" loading="lazy"/>:<span className="ph" style={{background:grad(nm)}}>{nm[0].toUpperCase()}</span>}</button>
@@ -363,28 +377,31 @@ function WCard({w,contact,fav,onFav,onOpen,onMessage}){
       <div className="meta">📍 {[w.town,w.lga].filter(Boolean).join(', ')}</div>
       <div className="wprice">{naira(w.starting_price)}</div><p className="wdesc">{w.bio}</p></div>
     <div className="wact">
-      {contact?<a className="btn wa" href={`https://wa.me/${waNum(contact)}`} target="_blank" rel="noreferrer">Chat on WhatsApp</a>:<button className="btn wa" onClick={()=>onMessage(w)}>Message</button>}
-      {contact&&<button className="ib" onClick={()=>onMessage(w)} aria-label="Message in app" title="Message in app">💬</button>}
+      {!connected?<button className="btn wa" onClick={()=>onConnect(w)}>Connect · {CONNECT_COST} coins</button>:contact?<a className="btn wa" href={`https://wa.me/${waNum(contact)}`} target="_blank" rel="noreferrer">Chat on WhatsApp</a>:<button className="btn wa" onClick={()=>onMessage(w)}>Message</button>}
+      {connected&&contact&&<button className="ib" onClick={()=>onMessage(w)} aria-label="Message in app" title="Message in app">💬</button>}
       <button className={'ib'+(fav?' on':'')} onClick={()=>onFav(w.id)} aria-label={fav?'Remove from favorites':'Save to favorites'} aria-pressed={fav}>{fav?'♥':'♡'}</button></div>
   </article>
 }
 const NAV=[['home','Home','🏠'],['find','Find Workers','🔍'],['requests','My Requests','📋'],['messages','Messages','💬'],['favs','My Favorites','♡'],['wallet','My Wallet','👛'],['settings','Settings','⚙️'],['help','Help & Support','❓']]
-const SOON={requests:['My Requests','Posting a service request and getting replies from workers is coming soon. For now, search for a worker and message them directly.'],wallet:['My Wallet','Payments are not part of this version. Customers and workers agree on price and payment directly.']}
+const SOON={requests:['My Requests','Posting a service request and getting replies from workers is coming soon. For now, search for a worker and message them directly.']}
 function CustomerApp({user,cats,ver,onMessage,openThread,logout}){
   const [view,setView]=useState('home'),[f,setF]=useState({cat:'',state:'',lga:'',town:''}),[kw,setKw]=useState(''),[sort,setSort]=useState('best')
-  const [favs,setFavs]=useState([]),[open,setOpen]=useState(null),[th,setTh]=useState([])
+  const [favs,setFavs]=useState([]),[open,setOpen]=useState(null),[th,setTh]=useState([]),[bal,setBal]=useState(0),[conn,setConn]=useState([]),[pending,setPending]=useState(null)
   const set=(k,v)=>setF(p=>({...p,[k]:v,...(k==='state'?{lga:''}:{})}))
   useEffect(()=>{api.favorites(user.id).then(setFavs)},[user.id])
+  const refreshMoney=()=>{api.wallet().then(w=>setBal(w.balance));api.connections().then(setConn)}
+  useEffect(refreshMoney,[user.id,ver])
   useEffect(()=>{const l=()=>api.inbox(user.id).then(setTh);l();const i=setInterval(l,5000);return()=>clearInterval(i)},[user.id])
-  const all=useWorkers(()=>api.search(f),[f,ver],user)
-  const fv=useWorkers(()=>api.workersByIds(favs).then(rows=>({rows})),[favs.join(',')],user)
+  const all=useWorkers(()=>api.search(f),[f,ver],user,conn.join(','))
+  const fv=useWorkers(()=>api.workersByIds(favs).then(rows=>({rows})),[favs.join(',')],user,conn.join(','))
   const list=refine(all.rows,kw,sort),favList=refine(fv.rows,'',sort)
   const go=v=>{setView(v);window.scrollTo(0,0)}
   const [active,setActive]=useState(null)
-  const msg=w=>{setActive({workerId:w.id,customerId:user.id,workerName:w.business_name||w.display_name,customerName:nameOf(user)});go('messages')}
+  const openChat=w=>{setActive({workerId:w.id,customerId:user.id,workerName:w.business_name||w.display_name,customerName:nameOf(user)});go('messages')}
+  const msg=w=>conn.includes(w.id)?openChat(w):setPending(w)
   const toggleFav=async id=>setFavs(await api.toggleFav(user.id,id))
   const contacts={...all.contacts,...fv.contacts}
-  const grid=(rows,busy,empty)=><div className="wgrid">{!busy&&!rows.length&&<div className="empty">{empty}</div>}{rows.map(w=><WCard key={w.id} w={w} contact={contacts[w.id]} fav={favs.includes(w.id)} onFav={toggleFav} onOpen={setOpen} onMessage={msg}/>)}</div>
+  const grid=(rows,busy,empty)=><div className="wgrid">{!busy&&!rows.length&&<div className="empty">{empty}</div>}{rows.map(w=><WCard key={w.id} w={w} contact={contacts[w.id]} fav={favs.includes(w.id)} onFav={toggleFav} onOpen={setOpen} onMessage={msg} connected={conn.includes(w.id)} onConnect={setPending}/>)}</div>
   const sortSel=<select aria-label="Sort workers" className="sortsel" value={sort} onChange={e=>setSort(e.target.value)}><option value="best">Sort by: Best Match</option><option value="low">Price: low to high</option><option value="high">Price: high to low</option><option value="az">Name: A to Z</option></select>
   const first=(nameOf(user)||'').split(' ')[0]
   const svcSel=<select aria-label="Service" value={f.cat} onChange={e=>set('cat',e.target.value)}><option value="">Select Service</option>{cats.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select>
@@ -400,6 +417,7 @@ function CustomerApp({user,cats,ver,onMessage,openThread,logout}){
     <div className="cs-main">
       <div className="cs-top">
         <form className="topsearch" onSubmit={e=>{e.preventDefault();go('find')}}><span aria-hidden="true">🔍</span><input aria-label="Search services" placeholder="Search for services (e.g. Plumber, Electrician)…" value={kw} onChange={e=>setKw(e.target.value)}/>{stSel}</form>
+        <button className="coinchip" onClick={()=>go('wallet')} aria-label="My coins">🪙 {bal}</button>
         <button className="bell" onClick={()=>go('messages')} aria-label="Messages">🔔{unread(th)>0&&<em>{unread(th)}</em>}</button>
         <button className="miniav" onClick={()=>go('settings')} aria-label="My account">{first[0]?.toUpperCase()}</button>
       </div>
@@ -413,7 +431,7 @@ function CustomerApp({user,cats,ver,onMessage,openThread,logout}){
         <div className="cols"><section><div className="row2"><h2>👥 Available Workers ({list.length}{list.length>=50?'+':''})</h2>{sortSel}</div>
           {grid(list.slice(0,6),all.busy,'No workers have registered in this area yet.')}
           {list.length>6&&<button className="more" onClick={()=>go('find')}>View all workers →</button>}</section>
-          <aside className="rcol"><div className="why"><h3>Why Choose 9ja Local?</h3><ul><li>Real worker profiles</li><li>Chat directly with workers</li><li>Local to your area</li><li>Free and easy to use</li></ul></div>
+          <aside className="rcol"><div className="why"><h3>Why Choose 9ja Local?</h3><ul><li>Real worker profiles</li><li>Chat directly with workers</li><li>Local to your area</li><li>Pay only when you connect</li></ul></div>
             <div className="promo2"><b>Get more done with 9ja Local!</b><span>Find skilled workers in your area and message them directly.</span><button className="gold" onClick={()=>go('find')}>Find Workers →</button></div></aside></div></>}
       {view==='find'&&<section><h2 style={{margin:'0 0 10px'}}>Find Workers</h2>
         <div className="panel grid">{svcSel}{stSel}{lgSel}<input aria-label="Town or area" placeholder="Town or area" value={f.town} onChange={e=>set('town',e.target.value)}/></div>
@@ -422,12 +440,14 @@ function CustomerApp({user,cats,ver,onMessage,openThread,logout}){
       {view==='favs'&&<section><h2 style={{margin:'0 0 10px'}}>My Favorites ({favList.length})</h2>{grid(favList,fv.busy,'You have not saved any workers yet. Tap the heart on a worker card to save them here.')}</section>}
       {view==='messages'&&<MessagesPane me={user.id} active={active} setActive={setActive} onNew={()=>go('find')}/>}
       {view==='settings'&&<Account user={user}/>}
+      {view==='wallet'&&<Wallet bal={bal} onChange={refreshMoney}/>}
       {SOON[view]&&<div className="panel"><h2 style={{margin:'0 0 6px'}}>{SOON[view][0]}</h2><p className="meta" style={{marginTop:0}}>{SOON[view][1]}</p><button className="p" onClick={()=>go('find')}>Find workers</button></div>}
       {view==='help'&&<div className="panel"><h2 style={{margin:'0 0 8px'}}>Help &amp; Support</h2>
-        <h3>How do I contact a worker?</h3><p className="meta">Tap Message on a worker card to chat in the app. If the worker added a WhatsApp number, you can also use Chat on WhatsApp.</p>
-        <h3>Who handles payment?</h3><p className="meta">You and the worker agree on price and payment directly. 9ja Local does not hold money.</p>
+        <h3>How do I contact a worker?</h3><p className="meta">Tap Connect on a worker card. It costs 150 coins, once per worker. After that you can chat in the app and see their WhatsApp number if they added one.</p>
+        <h3>Who handles payment?</h3><p className="meta">You and the worker agree on price and payment for the job directly. 9ja Local only charges coins to connect, and does not hold your job payment.</p>
         <h3>A profile looks fake or abusive</h3><p className="meta">Reporting is coming soon. For now, stop contact and do not send money.</p></div>}
     </div>
+    {pending&&<ConnectModal w={pending} bal={bal} close={()=>setPending(null)} onDone={w=>{setPending(null);refreshMoney();openChat(w)}} goBuy={()=>{setPending(null);go('wallet')}}/>}
     {open&&<Detail w={open} session={{user}} contact={contacts[open.id]} onMessage={msg} close={()=>setOpen(null)}/>}
   </div>
 }
@@ -482,4 +502,60 @@ function MessagesPane({me,active,setActive,onNew}){
         <input value={text} onChange={e=>setText(e.target.value)} placeholder="Type a message…" maxLength={2000} aria-label="Message"/><button className="msend" aria-label="Send">➤</button></form>
     </div>:<div className="mchat mempty"><div><div style={{fontSize:44}}>💬</div><b>Select a conversation</b><p className="meta">{onNew?'Or tap New Message to find a worker to chat with.':'Choose a customer on the left to reply.'}</p></div></div>}
   </div>
+}
+
+function Wallet({bal,onChange}){
+  const [coins,setCoins]=useState(COIN_MIN),[tx,setTx]=useState([]),[busy,setBusy]=useState(false),[err,setErr]=useState('')
+  const load=()=>api.transactions().then(setTx)
+  useEffect(()=>{load()},[bal])
+  const n=Math.floor(Number(coins))||0
+  async function pay(e){
+    e.preventDefault();setErr('')
+    if(!(n>=COIN_MIN))return setErr(`The minimum purchase is ${COIN_MIN} coins.`)
+    setBusy(true);const r=await api.buyCoins(n);setBusy(false)
+    if(r.error)return setErr(r.error)
+    if(r.done){onChange();load()}
+  }
+  return <div style={{display:'grid',gap:14}}>
+    <div className="panel"><span className="meta">Your balance</span><h2 style={{margin:'4px 0'}}>🪙 {bal} coins</h2><span className="meta">1 coin = ₦1. Connecting with a worker costs {CONNECT_COST} coins, once per worker.</span></div>
+    <form className="panel" onSubmit={pay}><h3 style={{margin:0}}>Buy coins</h3>
+      <div className="act" style={{marginTop:8}}>{[200,500,1000,2000].map(x=><button type="button" key={x} className={n===x?'p':''} onClick={()=>setCoins(x)}>{x}</button>)}</div>
+      <label>Number of coins (minimum {COIN_MIN})</label><input type="number" min={COIN_MIN} step="1" value={coins} onChange={e=>setCoins(e.target.value)}/>
+      <p>You pay <b>₦{n.toLocaleString()}</b></p>
+      {err&&<p className="err">{err}</p>}
+      <button className="p" disabled={busy}>{busy?'Please wait…':api.mode==='local'?`Add ${n} coins (demo)`:`Pay ₦${n.toLocaleString()} with Paystack`}</button>
+      {api.mode==='local'&&<p className="meta">Demo mode: no real money is charged.</p>}</form>
+    <div className="panel"><h3 style={{margin:'0 0 6px'}}>History</h3>
+      {tx.length?tx.map(t=><div key={t.id} className="txr"><span>{t.note} <span className="meta">{new Date(t.at).toLocaleDateString()}</span></span><b className={t.amount>0?'ok':''}>{t.amount>0?'+':''}{t.amount}</b></div>):<p className="meta">No transactions yet.</p>}</div>
+  </div>
+}
+
+function ConnectModal({w,bal,close,onDone,goBuy}){
+  const [busy,setBusy]=useState(false),[err,setErr]=useState('')
+  const nm=w.business_name||w.display_name,short=Math.max(0,CONNECT_COST-bal)
+  async function go(){
+    setBusy(true);setErr('');const r=await api.connect(w.id);setBusy(false)
+    if(r.error)return setErr(r.error==='INSUFFICIENT_COINS'?'You do not have enough coins.':r.error==='WORKER_UNAVAILABLE'?'This worker is not available right now.':'Could not connect. Please try again.')
+    onDone(w)
+  }
+  return <Modal close={close}><h2 style={{margin:0}}>Connect with {nm}</h2>
+    <p>Pay <b>{CONNECT_COST} coins</b> once to chat with this worker and see their WhatsApp number. You are not charged again for this worker.</p>
+    <p className="meta">Your balance: 🪙 {bal} coins</p>
+    {err&&<p className="err">{err}</p>}
+    {short>0?<><p className="err">You need {short} more coin{short===1?'':'s'}.</p><div className="act"><button className="p" onClick={goBuy}>Buy coins</button><button onClick={close}>Cancel</button></div></>
+      :<div className="act"><button className="p" disabled={busy} onClick={go}>{busy?'Connecting…':`Connect for ${CONNECT_COST} coins`}</button><button onClick={close}>Cancel</button></div>}</Modal>
+}
+
+function Subscription({sub,onChange}){
+  const [busy,setBusy]=useState(false),[err,setErr]=useState('')
+  if(!sub)return null
+  async function pay(){setErr('');setBusy(true);const r=await api.paySubscription();setBusy(false);if(r.error)return setErr(r.error);if(r.done)onChange()}
+  const until=new Date(sub.accessUntil).toLocaleDateString([],{day:'numeric',month:'short',year:'numeric'})
+  return <div className="panel"><h2 style={{margin:'0 0 6px'}}>Subscription</h2>
+    <p style={{margin:'0 0 4px'}}><b>{sub.status==='trial'?`Free trial: ${sub.daysLeft} day${sub.daysLeft===1?'':'s'} left`:sub.status==='active'?'Active':'Expired'}</b></p>
+    <p className="meta" style={{marginTop:0}}>{sub.status==='expired'?'Your profile is hidden from customers.':`Your profile stays visible until ${until}.`}</p>
+    <ul className="todo"><li>₦{SUB} per month (30 days)</li><li>Visible in search and on worker cards</li><li>Customers connect with you and message you</li></ul>
+    {err&&<p className="err">{err}</p>}
+    <button className="p" disabled={busy} onClick={pay}>{busy?'Please wait…':api.mode==='local'?`Add 30 days (demo, ₦${SUB})`:`Pay ₦${SUB} with Paystack`}</button>
+    {api.mode==='local'&&<p className="meta">Demo mode: no real money is charged.</p>}</div>
 }

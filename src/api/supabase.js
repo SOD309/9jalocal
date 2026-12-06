@@ -31,7 +31,9 @@ export function makeSupabaseApi(){
       return {...data,whatsapp_number:c?.whatsapp_number||''}
     },
     async saveWorker(id,{whatsapp_number,...w}){
-      const {error}=await sb.from('worker_profiles').upsert({...w,id,updated_at:new Date().toISOString()})
+      const OK=['category_id','business_name','bio','starting_price','state','lga','town','street_address','is_active','display_name','skills','experience_years','headline','photo_url','services']
+      const row=Object.fromEntries(OK.filter(k=>k in w).map(k=>[k,w[k]]))
+      const {error}=await sb.from('worker_profiles').upsert({...row,id,updated_at:new Date().toISOString()})
       if(error)return {error:error.message}
       const {error:e2}=await sb.from('worker_contacts').upsert({worker_id:id,whatsapp_number})
       return {error:e2?.message}
@@ -55,6 +57,33 @@ export function makeSupabaseApi(){
       return (data||[]).map(x=>({id:x.id,senderId:x.sender_id,body:x.body,at:x.created_at,read:x.sender_id===me&&!!x.read_at,fresh:!!me&&x.sender_id!==me&&!x.read_at}))
     },
     async markRead(me,w,c){await sb.from('messages').update({read_at:new Date().toISOString()}).eq('worker_id',w).eq('customer_id',c).neq('sender_id',me).is('read_at',null);return {}},
+    async wallet(){const {data:{user}}=await sb.auth.getUser();const {data}=await sb.from('wallets').select('balance').eq('user_id',user.id).maybeSingle();return {balance:data?.balance||0}},
+    async connections(){const {data:{user}}=await sb.auth.getUser();const {data}=await sb.from('connections').select('worker_id').eq('customer_id',user.id);return (data||[]).map(x=>x.worker_id)},
+    async connect(workerId){
+      const {data,error}=await sb.rpc('connect_with_worker',{p_worker:workerId})
+      if(error){const m=error.message||'';return {error:['INSUFFICIENT_COINS','WORKER_UNAVAILABLE','LOGIN_REQUIRED','SELF'].find(c=>m.includes(c))||'FAILED'}}
+      return data
+    },
+    async transactions(){const {data}=await sb.from('coin_transactions').select('id,amount,type,note,created_at').order('created_at',{ascending:false}).limit(50);return (data||[]).map(x=>({id:x.id,amount:x.amount,type:x.type,note:x.note,at:x.created_at}))},
+    async pay(body){
+      const {data,error}=await sb.functions.invoke('paystack-init',{body:{...body,origin:window.location.origin}})
+      if(error||data?.error)return {error:data?.error||'Could not start the payment.'}
+      window.location.href=data.url;return {redirect:true}
+    },
+    buyCoins(coins){return this.pay({kind:'coins',coins})},
+    paySubscription(){return this.pay({kind:'subscription'})},
+    async verifyPayment(reference){
+      const {data,error}=await sb.functions.invoke('paystack-verify',{body:{reference}})
+      if(error||!data?.ok)return {error:data?.error||'We could not confirm that payment yet.'}
+      return {ok:true,kind:data.kind}
+    },
+    async subscription(){
+      const {data:{user}}=await sb.auth.getUser()
+      const {data}=await sb.from('profiles').select('worker_access_until').eq('id',user.id).single()
+      const {data:p}=await sb.from('payments').select('id').eq('kind','subscription').eq('status','success').limit(1)
+      const until=data?.worker_access_until,left=Math.ceil((new Date(until)-Date.now())/864e5)
+      return {accessUntil:until,daysLeft:Math.max(0,left),status:left<=0?'expired':p?.length?'active':'trial'}
+    },
     async favorites(me){const {data}=await sb.from('favorites').select('worker_id').eq('user_id',me);return (data||[]).map(x=>x.worker_id)},
     async toggleFav(me,id){
       const {data}=await sb.from('favorites').select('worker_id').eq('user_id',me).eq('worker_id',id)
