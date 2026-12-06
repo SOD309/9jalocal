@@ -42,9 +42,10 @@ export default function App(){
   const viewOnSite=w=>{setF({cat:w.category_id||'',state:w.state||'',lga:'',town:''});setView('home');setTimeout(()=>document.getElementById('results')?.scrollIntoView({behavior:'smooth'}),150)}
   const shell=session&&role==='customer'
   const wshell=session&&role==='worker'&&view==='dash'
+  const ashell=session&&role==='admin'
   const offer=()=>!session?setModal('join-worker'):role==='worker'?setView('dash'):setModal('notworker')
   return <>
-    {!shell&&!wshell&&<header><a className="logo" href="/" onClick={e=>{e.preventDefault();setView('home')}}>9ja<b>Local</b></a>
+    {!shell&&!wshell&&!ashell&&<header><a className="logo" href="/" onClick={e=>{e.preventDefault();setView('home')}}>9ja<b>Local</b></a>
       <nav>{session?<>
         <span className="meta">{session.user.email}</span>
         <button onClick={()=>setModal('inbox')}>Messages</button>
@@ -53,7 +54,7 @@ export default function App(){
       :<><button onClick={()=>setModal('login')}>Log in</button><button onClick={()=>setModal('join-customer')}>Register to find workers</button><button className="p" onClick={()=>setModal('join-worker')}>Register as a worker</button></>}</nav></header>}
     {api.mode==='local'&&<div className="demo">Demo mode: data is saved in this browser only. Connect Supabase later to go live.</div>}
     {toast&&<div className="demo toast" role="status" onClick={()=>setToast('')}>{toast}</div>}
-    {shell?<CustomerApp user={session.user} cats={cats} ver={ver} onMessage={startChat} openThread={t=>{setChat(t);setModal('chat')}} logout={()=>{api.signOut();setView('home')}}/>:view==='dash'&&session&&role?<Dashboard user={session.user} close={()=>setView('home')} setVer={setVer} viewOnSite={viewOnSite} logout={()=>{api.signOut();setView('home')}}/>:
+    {ashell?<AdminApp user={session.user} logout={()=>{api.signOut();setView('home')}}/>:shell?<CustomerApp user={session.user} cats={cats} ver={ver} onMessage={startChat} openThread={t=>{setChat(t);setModal('chat')}} logout={()=>{api.signOut();setView('home')}}/>:view==='dash'&&session&&role?<Dashboard user={session.user} close={()=>setView('home')} setVer={setVer} viewOnSite={viewOnSite} logout={()=>{api.signOut();setView('home')}}/>:
     <Home cats={cats} setF={setF} openWorker={offer} openCustomer={()=>setModal('join-customer')} openLogin={()=>setModal('login')}><Search session={session} f={f} setF={setF} cats={cats} ver={ver} onMessage={startChat}/></Home>}
     {modal==='profile'&&session?<WorkerForm user={session.user} close={()=>setModal(null)} onSaved={()=>{setF({cat:'',state:'',lga:'',town:''});setVer(v=>v+1);setTimeout(()=>document.getElementById('results')?.scrollIntoView({behavior:'smooth'}),150)}}/>
       :modal==='inbox'&&session?<Inbox me={session.user.id} close={()=>setModal(null)} open={t=>{setChat(t);setModal('chat')}}/>
@@ -102,12 +103,13 @@ function Detail({w,session,contact,onMessage,close}){
   const nm=w.business_name||w.display_name
   return <Modal close={close}>
     {w.photo_url&&<img className="dimg" src={w.photo_url} alt=""/>}
-    <h2 style={{margin:'10px 0 2px'}}>{nm}</h2>
+    <h2 style={{margin:'10px 0 2px'}}>{nm}{w.is_verified&&<span className="vtick" title="Verified by 9ja Local">✓</span>}</h2>
     {w.headline&&<p style={{margin:0,fontWeight:600}}>{w.headline}</p>}
     <div className="meta" style={{margin:'6px 0'}}><span className="tag">{w.categories?.name}</span>{[w.town,w.lga,w.state].filter(Boolean).join(', ')}{w.street_address&&` · ${w.street_address}`}</div>
     <p>{w.bio}</p><div className="meta">{w.skills}{w.experience_years!=null&&w.experience_years!==''&&` · ${w.experience_years} yrs experience`}</div>
     {(w.services||[]).some(x=>x.is_active!==false)&&<div><h3 style={{margin:'8px 0 4px'}}>Services</h3>{w.services.filter(x=>x.is_active!==false).map(x=><div key={x.id} className="svr">{x.photo_url&&<img src={x.photo_url} alt=""/>}<div><b>{x.title}</b><div className="meta">{x.description}</div></div><span className="price">{x.price?'₦'+Number(x.price).toLocaleString()+'+':''}</span></div>)}</div>}
     <p className="price" style={{margin:'10px 0'}}>{naira(w.starting_price)}</p>
+    {session&&w.id!==session.user.id&&<ReportBox w={w}/>}
     <div className="act">{w.id!==session?.user.id&&<button className="p" onClick={()=>{close();onMessage(w)}}>Message</button>}{contact&&<><a className="btn" href={`https://wa.me/${waNum(contact)}`} target="_blank" rel="noreferrer">WhatsApp</a><a className="btn" href={`tel:${contact}`}>Call</a></>}<button onClick={close}>Close</button></div></Modal>
 }
 
@@ -373,7 +375,7 @@ function WCard({w,contact,fav,onFav,onOpen,onMessage,connected,onConnect}){
   const nm=w.business_name||w.display_name||'Worker'
   return <article className="wc">
     <button className="wimg" onClick={()=>onOpen(w)} aria-label={`View ${nm}`}>{w.photo_url?<img src={w.photo_url} alt="" loading="lazy"/>:<span className="ph" style={{background:grad(nm)}}>{nm[0].toUpperCase()}</span>}</button>
-    <div className="wb"><h3>{nm}</h3><div className="wocc">{w.headline||w.categories?.name}</div>
+    <div className="wb"><h3>{nm}{w.is_verified&&<span className="vtick" title="Verified by 9ja Local">✓</span>}</h3><div className="wocc">{w.headline||w.categories?.name}</div>
       <div className="meta">📍 {[w.town,w.lga].filter(Boolean).join(', ')}</div>
       <div className="wprice">{naira(w.starting_price)}</div><p className="wdesc">{w.bio}</p></div>
     <div className="wact">
@@ -558,4 +560,82 @@ function Subscription({sub,onChange}){
     {err&&<p className="err">{err}</p>}
     <button className="p" disabled={busy} onClick={pay}>{busy?'Please wait…':api.mode==='local'?`Add 30 days (demo, ₦${SUB})`:`Pay ₦${SUB} with Paystack`}</button>
     {api.mode==='local'&&<p className="meta">Demo mode: no real money is charged.</p>}</div>
+}
+
+function ReportBox({w}){
+  const [open,setOpen]=useState(false),[reason,setReason]=useState('Fake profile'),[details,setDetails]=useState(''),[done,setDone]=useState(false),[err,setErr]=useState('')
+  async function send(e){e.preventDefault();setErr('');const r=await api.report(w.id,reason,details.trim());if(r?.error)return setErr(r.error);setDone(true)}
+  if(done)return <p className="meta">Thank you. We will review this report.</p>
+  if(!open)return <button className="lnk" onClick={()=>setOpen(true)}>🚩 Report this profile</button>
+  return <form onSubmit={send} style={{marginTop:8}}><label>Why are you reporting this profile?</label>
+    <select value={reason} onChange={e=>setReason(e.target.value)}>{['Fake profile','Scam or asking for money','Abusive behaviour','Wrong or misleading information','Other'].map(x=><option key={x}>{x}</option>)}</select>
+    <label>Details (optional)</label><textarea rows={2} maxLength={500} value={details} onChange={e=>setDetails(e.target.value)}/>
+    {err&&<p className="err">{err}</p>}<div className="act"><button className="p">Send report</button><button type="button" onClick={()=>setOpen(false)}>Cancel</button></div></form>
+}
+
+const ANAV=[['overview','Overview','📊'],['workers','Workers','🧰'],['customers','Customers','👥'],['payments','Payments','💳'],['reports','Reports','🚩']]
+const money=n=>'₦'+Number(n||0).toLocaleString()
+const dt=iso=>iso?new Date(iso).toLocaleDateString([],{day:'numeric',month:'short',year:'numeric'}):'-'
+const wStatus=w=>{const left=Math.ceil((new Date(w.accessUntil)-Date.now())/864e5);return left<=0?'Expired':w.paid?'Subscribed':`Trial · ${left}d`}
+
+function CoinsModal({c,onSave,close}){
+  const [dir,setDir]=useState('add'),[amt,setAmt]=useState(''),[note,setNote]=useState('')
+  return <Modal close={close}><form onSubmit={e=>{e.preventDefault();const n=Math.floor(Number(amt));if(n>0)onSave(dir==='add'?n:-n,note.trim())}}>
+    <h2 style={{margin:0}}>Adjust coins</h2><p className="meta" style={{margin:'4px 0 0'}}>{c.name} · {c.email} · balance {c.balance}</p>
+    <label>Action</label><select value={dir} onChange={e=>setDir(e.target.value)}><option value="add">Add coins</option><option value="remove">Remove coins</option></select>
+    <label>Coins</label><input type="number" min="1" required value={amt} onChange={e=>setAmt(e.target.value)}/>
+    <label>Reason (saved in the history)</label><input required maxLength={120} value={note} onChange={e=>setNote(e.target.value)} placeholder="e.g. Refund for failed connection"/>
+    <div className="act"><button className="p">Save</button><button type="button" onClick={close}>Cancel</button></div></form></Modal>
+}
+
+function AdminApp({user,logout}){
+  const [tab,setTab]=useState('overview'),[d,setD]=useState(null),[q,setQ]=useState(''),[coin,setCoin]=useState(null),[err,setErr]=useState('')
+  const load=()=>api.adminData().then(setD)
+  useEffect(()=>{load();const i=setInterval(load,15000);return()=>clearInterval(i)},[])
+  const run=async fn=>{setErr('');const r=await fn();if(r?.error)setErr(r.error);load()}
+  const ok=d?.payments.filter(p=>p.status==='success')||[]
+  const open=d?.reports.filter(r=>r.status==='open')||[]
+  const st=d?d.workers.map(wStatus):[]
+  const match=x=>!q.trim()||[x.name,x.email,x.category,x.loc].join(' ').toLowerCase().includes(q.trim().toLowerCase())
+  const go=t=>{setTab(t);setQ('');setErr('')}
+  const delW=w=>{if(window.confirm(`Delete ${w.name}? This removes the profile, services and messages. It cannot be undone.`))run(()=>api.adminDeleteWorker(w.id))}
+  return <div className="cs adm">
+    <aside className="cs-side"><a className="logo" href="/" onClick={e=>{e.preventDefault();go('overview')}}>9ja<b>Local</b></a><div className="meta" style={{marginTop:-4}}>Admin</div>
+      <nav aria-label="Admin menu">{ANAV.map(([k,l,ic])=><button key={k} className={tab===k?'on':''} onClick={()=>go(k)}><span aria-hidden="true">{ic}</span>{l}{k==='reports'&&open.length>0&&<em>{open.length}</em>}</button>)}</nav>
+      <div className="who"><div><small>Signed in as</small><b>{nameOf(user)}</b><span className="badge">Admin</span></div><button onClick={logout}>Log out</button></div></aside>
+    <div className="cs-main">
+      {!d?<p className="meta">Loading… If this stays empty, this account is not an admin yet.</p>:<>
+      {err&&<p className="err">{err}</p>}
+      {tab==='overview'&&<><h2 style={{margin:0}}>Overview</h2><div className="stats">
+        <div className="stat s1"><b>{d.workers.length}</b><span>Workers ({d.workers.filter(w=>w.active&&wStatus(w)!=='Expired').length} visible)</span></div>
+        <div className="stat s2"><b>{d.customers.length}</b><span>Customers</span></div>
+        <div className="stat s3"><b>{money(ok.reduce((a,p)=>a+p.naira,0))}</b><span>Total revenue</span></div>
+        <div className="stat s4"><b>{ok.filter(p=>p.kind==='coins').reduce((a,p)=>a+p.coins,0)}</b><span>Coins sold</span></div>
+        <div className="stat s1"><b>{d.connections}</b><span>Connections made</span></div>
+        <div className="stat s2"><b>{st.filter(x=>x.startsWith('Trial')).length}</b><span>Workers on trial</span></div>
+        <div className="stat s3"><b>{st.filter(x=>x==='Subscribed').length}</b><span>Subscribed workers</span></div>
+        <div className="stat s4"><b>{open.length}</b><span>Open reports</span></div></div></>}
+      {tab==='workers'&&<div className="panel"><div className="row2"><h2>Workers ({d.workers.filter(match).length})</h2><input className="sortsel" placeholder="Search name, email, place…" value={q} onChange={e=>setQ(e.target.value)}/></div>
+        <div className="tbl"><table><thead><tr><th>Worker</th><th>Service and place</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+          {d.workers.filter(match).map(w=><tr key={w.id}><td><b>{w.name}{w.verified&&<span className="vtick">✓</span>}</b><div className="meta">{w.email}</div></td><td>{w.category}<div className="meta">{w.loc}</div></td>
+            <td><span className={'badge'+(w.active&&wStatus(w)!=='Expired'?'':' off')}>{w.active?wStatus(w):'Hidden'}</span></td>
+            <td><div className="act"><button onClick={()=>run(()=>api.adminSetWorker(w.id,{active:!w.active}))}>{w.active?'Hide':'Show'}</button><button onClick={()=>run(()=>api.adminSetWorker(w.id,{verified:!w.verified}))}>{w.verified?'Unverify':'Verify'}</button><button onClick={()=>run(()=>api.adminExtend(w.id,30))}>+30 days</button><button onClick={()=>delW(w)}>Delete</button></div></td></tr>)}
+        </tbody></table>{!d.workers.length&&<p className="meta">No workers yet.</p>}</div></div>}
+      {tab==='customers'&&<div className="panel"><div className="row2"><h2>Customers ({d.customers.filter(match).length})</h2><input className="sortsel" placeholder="Search name or email…" value={q} onChange={e=>setQ(e.target.value)}/></div>
+        <div className="tbl"><table><thead><tr><th>Customer</th><th>Joined</th><th>Coins</th><th>Actions</th></tr></thead><tbody>
+          {d.customers.filter(match).map(c=><tr key={c.id}><td><b>{c.name}</b><div className="meta">{c.email}</div></td><td>{dt(c.at)}</td><td>🪙 {c.balance}</td><td><div className="act"><button onClick={()=>setCoin(c)}>Adjust coins</button></div></td></tr>)}
+        </tbody></table>{!d.customers.length&&<p className="meta">No customers yet.</p>}</div></div>}
+      {tab==='payments'&&<div className="panel"><h2 style={{margin:'0 0 8px'}}>Payments ({d.payments.length})</h2>
+        <div className="tbl"><table><thead><tr><th>Date</th><th>User</th><th>For</th><th>Amount</th><th>Status</th></tr></thead><tbody>
+          {d.payments.map(p=><tr key={p.id}><td>{dt(p.at)}</td><td>{p.email}</td><td>{p.kind==='coins'?`${p.coins} coins`:'Worker subscription'}</td><td>{money(p.naira)}</td><td><span className={'badge'+(p.status==='success'?'':' off')}>{p.status}</span></td></tr>)}
+        </tbody></table>{!d.payments.length&&<p className="meta">No payments yet.</p>}</div></div>}
+      {tab==='reports'&&<div className="panel"><h2 style={{margin:'0 0 8px'}}>Reports ({open.length} open)</h2>
+        <div className="tbl"><table><thead><tr><th>Date</th><th>Worker</th><th>Reason</th><th>Reported by</th><th>Actions</th></tr></thead><tbody>
+          {d.reports.map(r=><tr key={r.id}><td>{dt(r.at)}</td><td><b>{r.workerName}</b></td><td>{r.reason}<div className="meta">{r.details}</div></td><td>{r.reporter}</td>
+            <td>{r.status==='open'?<div className="act"><button onClick={()=>run(async()=>{const a=await api.adminSetWorker(r.workerId,{active:false});return a.error?a:api.adminResolve(r.id)})}>Hide worker and resolve</button><button onClick={()=>run(()=>api.adminResolve(r.id))}>Resolve</button></div>:<span className="badge off">Resolved</span>}</td></tr>)}
+        </tbody></table>{!d.reports.length&&<p className="meta">No reports yet.</p>}</div></div>}
+      </>}
+    </div>
+    {coin&&<CoinsModal c={coin} close={()=>setCoin(null)} onSave={async(a,n)=>{await run(()=>api.adminCoins(coin.id,a,n));setCoin(null)}}/>}
+  </div>
 }

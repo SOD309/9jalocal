@@ -214,3 +214,8 @@ a.logo{text-decoration:none;color:inherit}
 .banner{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-color:var(--gold);background:color-mix(in srgb,var(--gold) 18%,var(--card))}
 .banner.bad{border-color:var(--err);background:color-mix(in srgb,var(--err) 12%,var(--card))}
 .toast{position:sticky;top:0;z-index:50;cursor:pointer}
+.vtick{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--green);color:#fff;font-size:11px;margin-left:6px;vertical-align:middle}
+.tbl{overflow-x:auto}.tbl table{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th,.tbl td{text-align:left;padding:10px 8px;border-top:1px solid var(--line);vertical-align:top}
+.tbl th{color:var(--mute);font-weight:600;border-top:0;white-space:nowrap}
+.tbl .act{margin:0}.tbl .act button{padding:5px 10px;font-size:13px}

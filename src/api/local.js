@@ -2,7 +2,7 @@
 const K='9ja-local-demo-v2'
 const CATS=[['building-plumbing-electrical','Building, Plumbing & Electrical'],['repairs-cleaning-maintenance','Repairs, Cleaning & Maintenance'],['fashion-beauty','Tailoring, Fashion & Beauty'],['driving-logistics','Driving, Delivery & Logistics'],['digital-tech','Digital Services & Tech'],['tutoring-training','Tutoring & Training']].map(([slug,name])=>({id:slug,slug,name}))
 const hash=s=>{let h=5381;for(const c of s)h=((h<<5)+h+c.charCodeAt(0))>>>0;return String(h)}
-let db={users:[],workers:[],contacts:{},messages:[],favs:{},reads:{},wallets:{},conns:[],tx:[]}
+let db={users:[],workers:[],contacts:{},messages:[],favs:{},reads:{},wallets:{},conns:[],tx:[],pay:[],reports:[]}
 try{Object.assign(db,JSON.parse(localStorage.getItem(K)||'{}'))}catch{}
 let sid=null
 try{sid=sessionStorage.getItem(K+'-s')}catch{}
@@ -12,6 +12,7 @@ if(typeof window!=='undefined')window.addEventListener('storage',e=>{if(e.key===
 const DAY=864e5,COST=150,MIN=200
 const userOf=id=>db.users.find(u=>u.id===id)
 const access=id=>{const u=userOf(id);if(!u)return false;if(!u.accessUntil)u.accessUntil=new Date(Date.now()+7*DAY).toISOString();return u.accessUntil>new Date().toISOString()}
+const isAdmin=()=>userOf(sid)?.role==='admin'
 const hasConn=(c,w)=>db.conns.some(x=>x.customerId===c&&x.workerId===w)
 const listeners=new Set()
 const sess=()=>{const u=db.users.find(x=>x.id===sid);return u?{user:{id:u.id,email:u.email,user_metadata:{full_name:u.full_name}}}:null}
@@ -26,6 +27,7 @@ export default {
     db.users.push(u);setSid(u.id);save();emit();return {session:sess()}
   },
   async signIn(email,password){
+    if(email.trim().toLowerCase()==='admin@demo.local'&&password==='admin123'&&!db.users.some(u=>u.email==='admin@demo.local')){db.users.push({id:crypto.randomUUID(),email:'admin@demo.local',pw:hash('admin123'),full_name:'Demo Admin',role:'admin'});save()}
     const u=db.users.find(x=>x.email===email.trim().toLowerCase())
     if(!u||u.pw!==hash(password))return {error:'Email or password is incorrect.'}
     setSid(u.id);emit();return {}
@@ -87,6 +89,7 @@ export default {
     if(!(coins>=MIN))return {error:'The minimum purchase is '+MIN+' coins.'}
     db.wallets[sid]=(db.wallets[sid]||0)+coins
     db.tx.push({id:crypto.randomUUID(),userId:sid,amount:coins,type:'purchase',note:'Bought '+coins+' coins (demo, no real payment)',at:new Date().toISOString()})
+    db.pay.push({id:crypto.randomUUID(),at:new Date().toISOString(),userId:sid,email:userOf(sid)?.email,kind:'coins',coins,naira:coins,status:'success'})
     save();return {done:true}
   },
   async subscription(){
@@ -97,9 +100,29 @@ export default {
   async paySubscription(){
     const u=userOf(sid);if(!u)return {error:'LOGIN_REQUIRED'}
     access(sid);const base=Math.max(Date.now(),new Date(u.accessUntil).getTime())
-    u.accessUntil=new Date(base+30*DAY).toISOString();u.paid=true;save();return {done:true}
+    u.accessUntil=new Date(base+30*DAY).toISOString();u.paid=true
+    db.pay.push({id:crypto.randomUUID(),at:new Date().toISOString(),userId:sid,email:u.email,kind:'subscription',coins:0,naira:500,status:'success'})
+    save();return {done:true}
   },
   async verifyPayment(){return {ok:false}},
+  async report(workerId,reason,details){db.reports.push({id:crypto.randomUUID(),workerId,reporterId:sid,reason,details,at:new Date().toISOString(),status:'open'});save();return {}},
+  async adminData(){
+    if(!isAdmin())return null
+    const workers=db.workers.map(w=>{const u=userOf(w.id)||{};access(w.id);return {id:w.id,name:w.business_name||w.display_name,email:u.email,category:CATS.find(c=>c.id===w.category_id)?.name||'',loc:[w.town,w.lga,w.state].filter(Boolean).join(', '),active:!!w.is_active,verified:!!w.is_verified,accessUntil:u.accessUntil,paid:!!u.paid}})
+    const customers=db.users.filter(u=>u.role==='customer').map(u=>({id:u.id,name:u.full_name,email:u.email,at:null,balance:db.wallets[u.id]||0}))
+    const payments=[...db.pay].sort((a,b)=>b.at.localeCompare(a.at))
+    const reports=db.reports.map(r=>({id:r.id,at:r.at,workerId:r.workerId,workerName:db.workers.find(w=>w.id===r.workerId)?.display_name||'Removed profile',reporter:userOf(r.reporterId)?.email||'',reason:r.reason,details:r.details,status:r.status})).sort((a,b)=>b.at.localeCompare(a.at))
+    return {workers,customers,payments,reports,connections:db.conns.length}
+  },
+  async adminSetWorker(id,o){if(!isAdmin())return {error:'Admins only.'};const w=db.workers.find(x=>x.id===id);if(!w)return {error:'Not found.'};if('active' in o)w.is_active=o.active;if('verified' in o)w.is_verified=o.verified;save();return {}},
+  async adminDeleteWorker(id){if(!isAdmin())return {error:'Admins only.'};return this.deleteWorker(id)},
+  async adminCoins(uid,amount,note){
+    if(!isAdmin())return {error:'Admins only.'}
+    const cur=db.wallets[uid]||0;if(!amount)return {error:'Enter an amount.'};if(cur+amount<0)return {error:'Balance cannot go below zero.'}
+    db.wallets[uid]=cur+amount;db.tx.push({id:crypto.randomUUID(),userId:uid,amount,type:'adjustment',note:note||'Admin adjustment',at:new Date().toISOString()});save();return {}
+  },
+  async adminExtend(uid,days){if(!isAdmin())return {error:'Admins only.'};const u=userOf(uid);if(!u)return {error:'Not found.'};access(uid);u.accessUntil=new Date(Math.max(Date.now(),new Date(u.accessUntil).getTime())+days*DAY).toISOString();save();return {}},
+  async adminResolve(id){if(!isAdmin())return {error:'Admins only.'};const r=db.reports.find(x=>x.id===id);if(r)r.status='resolved';save();return {}},
   async favorites(me){return db.favs[me]||[]},
   async toggleFav(me,id){const a=db.favs[me]||[];db.favs[me]=a.includes(id)?a.filter(x=>x!==id):[...a,id];save();return db.favs[me]},
   async workersByIds(ids){return db.workers.filter(w=>w.is_active&&access(w.id)&&ids.includes(w.id)).map(w=>({...w,categories:{name:CATS.find(c=>c.id===w.category_id)?.name}}))},

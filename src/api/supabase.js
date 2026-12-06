@@ -15,7 +15,7 @@ export function makeSupabaseApi(){
     async getRole(id){const {data}=await sb.from('profiles').select('role').eq('id',id).single();return data?.role},
     async categories(){const {data}=await sb.from('categories').select('id,name,slug').order('name');return data||[]},
     async search(f){
-      let q=sb.from('worker_profiles').select('id,display_name,business_name,headline,photo_url,services,bio,skills,experience_years,starting_price,state,lga,town,street_address,categories(name)').eq('is_active',true)
+      let q=sb.from('worker_profiles').select('id,display_name,business_name,headline,photo_url,services,is_verified,bio,skills,experience_years,starting_price,state,lga,town,street_address,categories(name)').eq('is_active',true)
       if(f.cat)q=q.eq('category_id',f.cat)
       if(f.state)q=q.eq('state',f.state)
       if(f.lga)q=q.eq('lga',f.lga)
@@ -84,6 +84,34 @@ export function makeSupabaseApi(){
       const until=data?.worker_access_until,left=Math.ceil((new Date(until)-Date.now())/864e5)
       return {accessUntil:until,daysLeft:Math.max(0,left),status:left<=0?'expired':p?.length?'active':'trial'}
     },
+    async report(workerId,reason,details){
+      const {data:{user}}=await sb.auth.getUser()
+      const {error}=await sb.from('reports').insert({worker_id:workerId,reporter_id:user.id,reason,details})
+      return error?{error:'Could not send the report.'}:{}
+    },
+    async adminData(){
+      const [w,c,p,r,wal,cn]=await Promise.all([
+        sb.from('worker_profiles').select('id,display_name,business_name,state,lga,town,is_active,is_verified,categories(name),profiles(email,worker_access_until)').order('created_at',{ascending:false}).limit(500),
+        sb.from('profiles').select('id,full_name,email,created_at').eq('role','customer').order('created_at',{ascending:false}).limit(500),
+        sb.from('payments').select('id,user_id,kind,coins,amount_kobo,status,created_at,profiles(email)').order('created_at',{ascending:false}).limit(500),
+        sb.from('reports').select('id,worker_id,reason,details,status,created_at,worker_profiles(display_name,business_name),profiles(email)').order('created_at',{ascending:false}).limit(200),
+        sb.from('wallets').select('user_id,balance'),
+        sb.from('connections').select('id',{count:'exact',head:true})])
+      if(w.error)return null
+      const paid=new Set((p.data||[]).filter(x=>x.kind==='subscription'&&x.status==='success').map(x=>x.user_id))
+      const bal=Object.fromEntries((wal.data||[]).map(x=>[x.user_id,x.balance]))
+      return {
+        workers:(w.data||[]).map(x=>({id:x.id,name:x.business_name||x.display_name,email:x.profiles?.email,category:x.categories?.name||'',loc:[x.town,x.lga,x.state].filter(Boolean).join(', '),active:x.is_active,verified:x.is_verified,accessUntil:x.profiles?.worker_access_until,paid:paid.has(x.id)})),
+        customers:(c.data||[]).map(x=>({id:x.id,name:x.full_name,email:x.email,at:x.created_at,balance:bal[x.id]||0})),
+        payments:(p.data||[]).map(x=>({id:x.id,at:x.created_at,userId:x.user_id,email:x.profiles?.email,kind:x.kind,coins:x.coins,naira:x.amount_kobo/100,status:x.status})),
+        reports:(r.data||[]).map(x=>({id:x.id,at:x.created_at,workerId:x.worker_id,workerName:x.worker_profiles?.business_name||x.worker_profiles?.display_name||'Removed profile',reporter:x.profiles?.email,reason:x.reason,details:x.details,status:x.status})),
+        connections:cn.count||0}
+    },
+    async adminSetWorker(id,o){const {error}=await sb.rpc('admin_set_worker',{p_worker:id,p_active:o.active??null,p_verified:o.verified??null});return {error:error?.message}},
+    async adminDeleteWorker(id){const {error}=await sb.from('worker_profiles').delete().eq('id',id);return {error:error?.message}},
+    async adminCoins(uid,amount,note){const {error}=await sb.rpc('admin_adjust_coins',{p_user:uid,p_amount:amount,p_note:note||''});return {error:error?(error.message.includes('wallets_balance_check')?'Balance cannot go below zero.':error.message):undefined}},
+    async adminExtend(uid,days){const {error}=await sb.rpc('admin_extend_days',{p_user:uid,p_days:days});return {error:error?.message}},
+    async adminResolve(id){const {error}=await sb.rpc('admin_resolve_report',{p_report:id});return {error:error?.message}},
     async favorites(me){const {data}=await sb.from('favorites').select('worker_id').eq('user_id',me);return (data||[]).map(x=>x.worker_id)},
     async toggleFav(me,id){
       const {data}=await sb.from('favorites').select('worker_id').eq('user_id',me).eq('worker_id',id)
@@ -94,7 +122,7 @@ export function makeSupabaseApi(){
     },
     async workersByIds(ids){
       if(!ids.length)return []
-      const {data}=await sb.from('worker_profiles').select('id,display_name,business_name,headline,photo_url,services,bio,skills,experience_years,starting_price,state,lga,town,street_address,categories(name)').in('id',ids).eq('is_active',true)
+      const {data}=await sb.from('worker_profiles').select('id,display_name,business_name,headline,photo_url,services,is_verified,bio,skills,experience_years,starting_price,state,lga,town,street_address,categories(name)').in('id',ids).eq('is_active',true)
       return data||[]
     },
     async updateName(name){
