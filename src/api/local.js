@@ -27,7 +27,7 @@ export default {
     db.users.push(u);setSid(u.id);save();emit();return {session:sess()}
   },
   async signIn(email,password){
-    if(email.trim().toLowerCase()==='admin@demo.local'&&password==='admin123'&&!db.users.some(u=>u.email==='admin@demo.local')){db.users.push({id:crypto.randomUUID(),email:'admin@demo.local',pw:hash('admin123'),full_name:'Demo Admin',role:'admin'});save()}
+    if(import.meta.env?.DEV&&email.trim().toLowerCase()==='admin@demo.local'&&password==='admin123'&&!db.users.some(u=>u.email==='admin@demo.local')){db.users.push({id:crypto.randomUUID(),email:'admin@demo.local',pw:hash('admin123'),full_name:'Demo Admin',role:'admin'});save()}
     const u=db.users.find(x=>x.email===email.trim().toLowerCase())
     if(!u||u.pw!==hash(password))return {error:'Email or password is incorrect.'}
     setSid(u.id);emit();return {}
