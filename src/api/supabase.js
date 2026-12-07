@@ -4,9 +4,9 @@ export function makeSupabaseApi(){
   const sb=createClient(import.meta.env.VITE_SUPABASE_URL,import.meta.env.VITE_SUPABASE_ANON_KEY)
   return {
     mode:'supabase',
-    onAuth(cb){
+    onAuth(cb,onRecovery){
       sb.auth.getSession().then(({data})=>cb(data.session))
-      const {data:{subscription}}=sb.auth.onAuthStateChange((_e,s)=>cb(s))
+      const {data:{subscription}}=sb.auth.onAuthStateChange((e,s)=>{if(e==='PASSWORD_RECOVERY')onRecovery?.();cb(s)})
       return()=>subscription.unsubscribe()
     },
     async signUp({email,password,full_name,role}){const {data,error}=await sb.auth.signUp({email,password,options:{data:{full_name,role}}});return {session:data?.session,error:error?.message}},
@@ -112,6 +112,12 @@ export function makeSupabaseApi(){
     async adminCoins(uid,amount,note){const {error}=await sb.rpc('admin_adjust_coins',{p_user:uid,p_amount:amount,p_note:note||''});return {error:error?(error.message.includes('wallets_balance_check')?'Balance cannot go below zero.':error.message):undefined}},
     async adminExtend(uid,days){const {error}=await sb.rpc('admin_extend_days',{p_user:uid,p_days:days});return {error:error?.message}},
     async adminResolve(id){const {error}=await sb.rpc('admin_resolve_report',{p_report:id});return {error:error?.message}},
+    async requestReset(email){
+      const {error}=await sb.auth.resetPasswordForEmail(email.trim(),{redirectTo:window.location.origin+'/'})
+      if(error)return {error:/rate|seconds|too many/i.test(error.message)?'Please wait a minute before asking for another link.':'Could not send the link. Check the email address and try again.'}
+      return {ok:true} // same answer whether or not the email is registered, so nobody can use this to check who has an account
+    },
+    async setNewPassword(password){const {error}=await sb.auth.updateUser({password});return {error:error?.message}},
     async favorites(me){const {data}=await sb.from('favorites').select('worker_id').eq('user_id',me);return (data||[]).map(x=>x.worker_id)},
     async toggleFav(me,id){
       const {data}=await sb.from('favorites').select('worker_id').eq('user_id',me).eq('worker_id',id)

@@ -123,6 +123,17 @@ export default {
   },
   async adminExtend(uid,days){if(!isAdmin())return {error:'Admins only.'};const u=userOf(uid);if(!u)return {error:'Not found.'};access(uid);u.accessUntil=new Date(Math.max(Date.now(),new Date(u.accessUntil).getTime())+days*DAY).toISOString();save();return {}},
   async adminResolve(id){if(!isAdmin())return {error:'Admins only.'};const r=db.reports.find(x=>x.id===id);if(r)r.status='resolved';save();return {}},
+  async requestReset(email){
+    const u=db.users.find(x=>x.email===email.trim().toLowerCase())
+    if(!u)return {ok:true}
+    const t=crypto.randomUUID();db.resets=db.resets||{};db.resets[t]=u.id;save();return {ok:true,demoToken:t}
+  },
+  async useResetToken(t){const id=db.resets?.[t];if(!id)return {error:'This link is not valid.'};delete db.resets[t];setSid(id);save();emit();return {ok:true}},
+  async setNewPassword(pw){
+    const u=userOf(sid);if(!u)return {error:'Your reset link has expired. Please request a new one.'}
+    if(pw.length<6)return {error:'Use at least 6 characters.'}
+    u.pw=hash(pw);save();return {}
+  },
   async favorites(me){return db.favs[me]||[]},
   async toggleFav(me,id){const a=db.favs[me]||[];db.favs[me]=a.includes(id)?a.filter(x=>x!==id):[...a,id];save();return db.favs[me]},
   async workersByIds(ids){return db.workers.filter(w=>w.is_active&&access(w.id)&&ids.includes(w.id)).map(w=>({...w,categories:{name:CATS.find(c=>c.id===w.category_id)?.name}}))},

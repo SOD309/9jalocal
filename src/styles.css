@@ -219,3 +219,4 @@ a.logo{text-decoration:none;color:inherit}
 .tbl th,.tbl td{text-align:left;padding:10px 8px;border-top:1px solid var(--line);vertical-align:top}
 .tbl th{color:var(--mute);font-weight:600;border-top:0;white-space:nowrap}
 .tbl .act{margin:0}.tbl .act button{padding:5px 10px;font-size:13px}
+.back{z-index:100}

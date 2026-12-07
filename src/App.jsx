@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
-import {api} from './api'
+import {api,bootHash} from './api'
 import Home from './Home'
 import {LOC} from './data'
 
@@ -19,6 +19,7 @@ export default function App(){
   const [chat,setChat]=useState(null)
   const [view,setView]=useState('home')
   const [toast,setToast]=useState('')
+  const [recovery,setRecovery]=useState(()=>/type=recovery/.test(bootHash))
   const [payRef]=useState(()=>{const p=new URLSearchParams(window.location.search);return p.get('reference')||p.get('trxref')})
   const verified=useRef(false)
   useEffect(()=>{
@@ -26,10 +27,11 @@ export default function App(){
     verified.current=true
     api.verifyPayment(payRef).then(r=>{setToast(r.ok?'Payment confirmed. Thank you!':(r.error||'We could not confirm that payment yet.'));if(r.kind==='subscription')setView('dash');setVer(v=>v+1);window.history.replaceState({},'',window.location.pathname)})
   },[payRef,session])
+  useEffect(()=>{if(/error_code=|[#&]error=/.test(bootHash)){setToast(/expired|otp_expired/.test(bootHash)?'That link has expired or was already used. Please request a new one.':'That link is not valid. Please request a new one.');window.history.replaceState({},'',window.location.pathname)}},[])
   const [ver,setVer]=useState(0)
   const [f,setF]=useState({cat:'',state:'',lga:'',town:''})
   useEffect(()=>{api.categories().then(setCats)},[])
-  useEffect(()=>api.onAuth(setSession),[])
+  useEffect(()=>api.onAuth(setSession,()=>setRecovery(true)),[])
   useEffect(()=>{
     if(!session){setRole(null);return}
     api.getRole(session.user.id).then(setRole)
@@ -60,7 +62,8 @@ export default function App(){
       :modal==='inbox'&&session?<Inbox me={session.user.id} close={()=>setModal(null)} open={t=>{setChat(t);setModal('chat')}}/>
       :modal==='chat'&&chat&&session?<Chat t={chat} me={session.user.id} close={()=>setModal(null)} back={()=>setModal(view==='dash'||shell?null:'inbox')}/>
       :modal==='notworker'?<Modal close={()=>setModal(null)}><h2 style={{margin:0}}>Worker account needed</h2><p>You are signed in with a customer account. Log out, then sign up with another email and choose “Offer my services”.</p><div className="act"><button onClick={()=>setModal(null)}>OK</button></div></Modal>
-      :['login','join-worker','join-customer'].includes(modal)&&<Auth mode={modal} setMode={setModal} close={()=>setModal(null)} onDone={()=>setWant(true)}/>}
+      :['login','forgot','join-worker','join-customer'].includes(modal)&&<Auth mode={modal} setMode={setModal} close={()=>setModal(null)} onDone={()=>setWant(true)} onRecovery={()=>setRecovery(true)}/>}
+    {recovery&&session&&<ResetPassword onDone={()=>setRecovery(false)} cancel={()=>{api.signOut();setRecovery(false);setView('home')}}/>}
   </>
 }
 
@@ -113,10 +116,11 @@ function Detail({w,session,contact,onMessage,close}){
     <div className="act">{w.id!==session?.user.id&&<button className="p" onClick={()=>{close();onMessage(w)}}>Message</button>}{contact&&<><a className="btn" href={`https://wa.me/${waNum(contact)}`} target="_blank" rel="noreferrer">WhatsApp</a><a className="btn" href={`tel:${contact}`}>Call</a></>}<button onClick={close}>Close</button></div></Modal>
 }
 
-function Auth({mode,setMode,close,onDone}){
-  const join=mode!=='login',role=mode==='join-worker'?'worker':'customer'
+function Auth({mode,setMode,close,onDone,onRecovery}){
+  const join=mode.startsWith('join'),role=mode==='join-worker'?'worker':'customer'
   const [v,setV]=useState({email:'',password:'',full_name:''}),[msg,setMsg]=useState(''),[err,setErr]=useState('')
   const on=k=>e=>setV({...v,[k]:e.target.value})
+  if(mode==='forgot')return <Forgot setMode={setMode} close={close} onRecovery={onRecovery}/>
   async function go(e){
     e.preventDefault();setErr('');setMsg('')
     if(join){
@@ -136,6 +140,7 @@ function Auth({mode,setMode,close,onDone}){
     {join&&<><label>Full name</label><input required value={v.full_name} onChange={on('full_name')}/></>}
     <label>Email</label><input type="email" required value={v.email} onChange={on('email')} autoComplete="email"/>
     <label>Password</label><input type="password" required minLength={6} value={v.password} onChange={on('password')} autoComplete={join?'new-password':'current-password'}/>
+    {mode==='login'&&<p className="meta" style={{margin:'6px 0 0'}}>{link('forgot','Forgot your password?')}</p>}
     {err&&<p className="err">{err}</p>}{msg&&<p className="ok">{msg}</p>}
     <div className="act"><button className="p">{join?'Create account':'Log in'}</button></div>
     <p className="meta">{mode==='login'?<>New here? {link('join-worker','Register as a worker')} or {link('join-customer','register to find workers')}.</>:<>Already registered? {link('login','Log in')}.</>}</p>
@@ -638,4 +643,38 @@ function AdminApp({user,logout}){
     </div>
     {coin&&<CoinsModal c={coin} close={()=>setCoin(null)} onSave={async(a,n)=>{await run(()=>api.adminCoins(coin.id,a,n));setCoin(null)}}/>}
   </div>
+}
+
+function Forgot({setMode,close,onRecovery}){
+  const [email,setEmail]=useState(''),[busy,setBusy]=useState(false),[err,setErr]=useState(''),[sent,setSent]=useState(false),[token,setToken]=useState(null)
+  async function go(e){e.preventDefault();setErr('');setBusy(true);const r=await api.requestReset(email);setBusy(false);if(r.error)return setErr(r.error);setToken(r.demoToken||null);setSent(true)}
+  async function openDemo(){const r=await api.useResetToken(token);if(r.ok){close();onRecovery()}}
+  return <Modal close={close}>{sent?<>
+    <h2 style={{margin:0}}>Check your email</h2>
+    <p>If an account exists for <b>{email}</b>, we have sent a link to reset your password. The link works once and expires after a short time. Check your spam folder if you do not see it.</p>
+    {token&&<div className="panel"><p className="meta" style={{marginTop:0}}>Demo mode: no email is sent. Use this button instead.</p><button className="p" onClick={openDemo}>Open reset link (demo)</button></div>}
+    <div className="act"><button onClick={()=>setMode('login')}>Back to log in</button></div></>
+  :<form onSubmit={go}><h2 style={{margin:0}}>Forgot your password?</h2>
+    <p className="meta" style={{margin:'4px 0 0'}}>Enter the email you registered with. We will send you a link to confirm it is yours, then you can choose a new password.</p>
+    <label>Email</label><input type="email" required value={email} onChange={e=>setEmail(e.target.value)} autoComplete="email"/>
+    {err&&<p className="err">{err}</p>}
+    <div className="act"><button className="p" disabled={busy}>{busy?'Sending…':'Send reset link'}</button><button type="button" onClick={()=>setMode('login')}>Back to log in</button></div></form>}</Modal>
+}
+
+function ResetPassword({onDone,cancel}){
+  const [pw,setPw]=useState(''),[pw2,setPw2]=useState(''),[err,setErr]=useState(''),[ok,setOk]=useState(false),[busy,setBusy]=useState(false)
+  async function go(e){
+    e.preventDefault();setErr('')
+    if(pw.length<6)return setErr('Use at least 6 characters.')
+    if(pw!==pw2)return setErr('The two passwords do not match.')
+    setBusy(true);const r=await api.setNewPassword(pw);setBusy(false)
+    if(r.error)return setErr(r.error)
+    setOk(true)
+  }
+  return <Modal close={()=>{}}>{ok?<><h2 style={{margin:0}}>Password changed</h2><p>Your password has been updated and you are logged in.</p><div className="act"><button className="p" onClick={onDone}>Continue</button></div></>
+  :<form onSubmit={go}><h2 style={{margin:0}}>Set a new password</h2><p className="meta" style={{margin:'4px 0 0'}}>Your email is confirmed. Choose a new password for your account.</p>
+    <label>New password</label><input type="password" required minLength={6} value={pw} onChange={e=>setPw(e.target.value)} autoComplete="new-password"/>
+    <label>Confirm new password</label><input type="password" required minLength={6} value={pw2} onChange={e=>setPw2(e.target.value)} autoComplete="new-password"/>
+    {err&&<p className="err">{err}</p>}
+    <div className="act"><button className="p" disabled={busy}>{busy?'Saving…':'Save new password'}</button><button type="button" onClick={cancel}>Cancel</button></div></form>}</Modal>
 }
