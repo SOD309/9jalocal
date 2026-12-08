@@ -12,7 +12,13 @@ export function makeSupabaseApi(){
     async signUp({email,password,full_name,role}){const {data,error}=await sb.auth.signUp({email,password,options:{data:{full_name,role}}});return {session:data?.session,error:error?.message}},
     async signIn(email,password){const {error}=await sb.auth.signInWithPassword({email,password});return {error:error?.message}},
     signOut:()=>sb.auth.signOut(),
-    async getRole(id){const {data}=await sb.from('profiles').select('role').eq('id',id).single();return data?.role},
+    async getRole(id){
+      const {data}=await sb.from('profiles').select('role').eq('id',id).maybeSingle()
+      if(data)return data.role
+      // The account exists but its profile row is missing: ask the database to create it, then use that role.
+      const {data:r}=await sb.rpc('ensure_my_profile')
+      return r||undefined
+    },
     async categories(){const {data}=await sb.from('categories').select('id,name,slug').order('name');return data||[]},
     async search(f){
       let q=sb.from('worker_profiles').select('id,display_name,business_name,headline,photo_url,services,is_verified,bio,skills,experience_years,starting_price,state,lga,town,street_address,categories(name)').eq('is_active',true)
@@ -79,7 +85,8 @@ export function makeSupabaseApi(){
     },
     async subscription(){
       const {data:{user}}=await sb.auth.getUser()
-      const {data}=await sb.from('profiles').select('worker_access_until').eq('id',user.id).single()
+      const {data}=await sb.from('profiles').select('worker_access_until').eq('id',user.id).maybeSingle()
+      if(!data)return null
       const {data:p}=await sb.from('payments').select('id').eq('kind','subscription').eq('status','success').limit(1)
       const until=data?.worker_access_until,left=Math.ceil((new Date(until)-Date.now())/864e5)
       return {accessUntil:until,daysLeft:Math.max(0,left),status:left<=0?'expired':p?.length?'active':'trial'}
