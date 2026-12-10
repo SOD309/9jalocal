@@ -98,7 +98,7 @@ export function makeSupabaseApi(){
     },
     async adminData(){
       const [w,c,p,r,wal,cn]=await Promise.all([
-        sb.from('worker_profiles').select('id,display_name,business_name,state,lga,town,is_active,is_verified,categories(name),profiles(email,worker_access_until)').order('created_at',{ascending:false}).limit(500),
+        sb.from('worker_profiles').select('id,display_name,business_name,state,lga,town,is_active,is_verified,categories(name),profiles!worker_profiles_id_fkey(email,worker_access_until)').order('created_at',{ascending:false}).limit(500),
         sb.from('profiles').select('id,full_name,email,created_at').eq('role','customer').order('created_at',{ascending:false}).limit(500),
         sb.from('payments').select('id,user_id,kind,coins,amount_kobo,status,created_at,profiles(email)').order('created_at',{ascending:false}).limit(500),
         sb.from('reports').select('id,worker_id,reason,details,status,created_at,worker_profiles(display_name,business_name),profiles(email)').order('created_at',{ascending:false}).limit(200),
