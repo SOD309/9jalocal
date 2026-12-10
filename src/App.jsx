@@ -594,8 +594,13 @@ function CoinsModal({c,onSave,close}){
 }
 
 function AdminApp({user,logout}){
-  const [tab,setTab]=useState('overview'),[d,setD]=useState(null),[q,setQ]=useState(''),[coin,setCoin]=useState(null),[err,setErr]=useState('')
-  const load=()=>api.adminData().then(setD)
+  const [tab,setTab]=useState('overview'),[d,setD]=useState(null),[q,setQ]=useState(''),[coin,setCoin]=useState(null),[err,setErr]=useState(''),[loadErr,setLoadErr]=useState('')
+  const load=()=>api.adminData()
+    .then(r=>{
+      if(r&&r.workers&&r.customers&&r.payments&&r.reports){setD(r);setLoadErr('')}
+      else{console.log('adminData returned:',r);setLoadErr('The server returned incomplete data.')}
+    })
+    .catch(e=>{console.error('adminData failed:',e);setLoadErr(e?.message||String(e))})
   useEffect(()=>{load();const i=setInterval(load,15000);return()=>clearInterval(i)},[])
   const run=async fn=>{setErr('');const r=await fn();if(r?.error)setErr(r.error);load()}
   const ok=d?.payments.filter(p=>p.status==='success')||[]
@@ -609,7 +614,7 @@ function AdminApp({user,logout}){
       <nav aria-label="Admin menu">{ANAV.map(([k,l,ic])=><button key={k} className={tab===k?'on':''} onClick={()=>go(k)}><span aria-hidden="true">{ic}</span>{l}{k==='reports'&&open.length>0&&<em>{open.length}</em>}</button>)}</nav>
       <div className="who"><div><small>Signed in as</small><b>{nameOf(user)}</b><span className="badge">Admin</span></div><button onClick={logout}>Log out</button></div></aside>
     <div className="cs-main">
-      {!d?<p className="meta">Loading… If this stays empty, this account is not an admin yet.</p>:<>
+      {!d?<p className={loadErr?'err':'meta'}>{loadErr?`Could not load admin data: ${loadErr}`:'Loading…'}</p>:<>
       {err&&<p className="err">{err}</p>}
       {tab==='overview'&&<><h2 style={{margin:0}}>Overview</h2><div className="stats">
         <div className="stat s1"><b>{d.workers.length}</b><span>Workers ({d.workers.filter(w=>w.active&&wStatus(w)!=='Expired').length} visible)</span></div>
