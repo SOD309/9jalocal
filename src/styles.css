@@ -220,3 +220,43 @@ a.logo{text-decoration:none;color:inherit}
 .tbl th{color:var(--mute);font-weight:600;border-top:0;white-space:nowrap}
 .tbl .act{margin:0}.tbl .act button{padding:5px 10px;font-size:13px}
 .back{z-index:100}
+
+/* ===== PHONE ONLY ===== */
+@media (max-width: 768px) {
+  #root img { max-width: 100%; }
+  #root input, #root select, #root textarea { font-size: 16px; max-width: 100%; min-width: 0; }
+  #root button, #root .btn { min-height: 42px; }
+  header { padding: 10px 12px; }
+  header nav { width: 100%; }
+  header nav .meta { width: 100%; overflow-wrap: anywhere; }
+
+  /* Sidebar becomes a swipeable top menu */
+  #root .cs { display: block; }
+  #root .cs-side { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; }
+  #root .cs-side > .meta, #root .cs-side .promo, #root .cs-side .who > div, #root .cs-side .who .miniav { display: none; }
+  #root .cs-side:has(nav[aria-label="Worker menu"]) .who { display: none; }
+  #root .cs-side nav { order: 5; display: flex; width: 100%; overflow-x: auto; }
+  #root .cs-side nav button { flex: none; white-space: nowrap; }
+  #root .cs-main { padding: 12px; }
+  #root .cs-top { flex-wrap: wrap; justify-content: flex-end; }
+  #root .topsearch { flex: 1 1 100%; min-width: 0; }
+  #root .topsearch input { flex: 1; }
+  #root .topsearch select { max-width: 38%; }
+
+  /* Cards in one column */
+  #root .grid, #root .gridc, #root .wgrid, #root .svgrid, #root .cols { grid-template-columns: minmax(0, 1fr); }
+  #root .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  #root .stat { padding: 12px; }
+  #root .sic { width: 36px; height: 36px; font-size: 18px; }
+  #root .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+  /* Search banner */
+  #root .hero2 { padding: 18px 14px; }
+  #root .hero2 > div:first-child { min-width: 0; }
+  #root .tag2, #root .sky { display: none; }
+  #root .pill { display: grid; grid-template-columns: minmax(0, 1fr); }
+
+  /* Chat and popups */
+  #root .mp.open { height: 75dvh; }
+  #root .modal { max-height: 90dvh; }
+}
