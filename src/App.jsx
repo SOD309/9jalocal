@@ -63,8 +63,9 @@ export default function App(){
       :modal==='chat'&&chat&&session?<Chat t={chat} me={session.user.id} close={()=>setModal(null)} back={()=>setModal(view==='dash'||shell?null:'inbox')}/>
       :modal==='notworker'?<Modal close={()=>setModal(null)}><h2 style={{margin:0}}>Worker account needed</h2><p>You are signed in with a customer account. Log out, then sign up with another email and choose “Offer my services”.</p><div className="act"><button onClick={()=>setModal(null)}>OK</button></div></Modal>
       :['login','forgot','join-worker','join-customer'].includes(modal)&&<Auth mode={modal} setMode={setModal} close={()=>setModal(null)} onDone={()=>setWant(true)} onRecovery={()=>setRecovery(true)}/>}
-    {recovery&&session&&<ResetPassword onDone={()=>setRecovery(false)} cancel={()=>{api.signOut();setRecovery(false);setView('home')}}/>}
+       {recovery&&session&&<ResetPassword onDone={()=>setRecovery(false)} cancel={()=>{api.signOut();setRecovery(false);setView('home')}}/>}
   </>
+}
 
 function MenuBtn(){
   const ref=useRef(null)
@@ -75,7 +76,6 @@ function MenuBtn(){
     return()=>side.removeEventListener('click',shut)
   },[])
   return <button ref={ref} type="button" className="menubtn" onClick={()=>ref.current.closest('.cs-side').classList.toggle('show')}>☰ Menu</button>
-}
 }
 
 function Modal({children,close}){return <div className="back" onClick={close}><div className="modal" onClick={e=>e.stopPropagation()}>{children}</div></div>}
