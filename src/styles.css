@@ -260,3 +260,9 @@ a.logo{text-decoration:none;color:inherit}
   #root .mp.open { height: 75dvh; }
   #root .modal { max-height: 90dvh; }
 }
+.menubtn { display: none; }
+@media (max-width: 768px) {
+  #root .menubtn { display: inline-block; }
+  #root .cs-side nav { display: none; }
+  #root .cs-side.show nav { display: flex; flex-direction: column; overflow: visible; }
+}

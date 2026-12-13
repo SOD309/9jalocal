@@ -65,6 +65,17 @@ export default function App(){
       :['login','forgot','join-worker','join-customer'].includes(modal)&&<Auth mode={modal} setMode={setModal} close={()=>setModal(null)} onDone={()=>setWant(true)} onRecovery={()=>setRecovery(true)}/>}
     {recovery&&session&&<ResetPassword onDone={()=>setRecovery(false)} cancel={()=>{api.signOut();setRecovery(false);setView('home')}}/>}
   </>
+
+function MenuBtn(){
+  const ref=useRef(null)
+  useEffect(()=>{
+    const side=ref.current.closest('.cs-side')
+    const shut=e=>{if(e.target.closest('nav button'))side.classList.remove('show')}
+    side.addEventListener('click',shut)
+    return()=>side.removeEventListener('click',shut)
+  },[])
+  return <button ref={ref} type="button" className="menubtn" onClick={()=>ref.current.closest('.cs-side').classList.toggle('show')}>☰ Menu</button>
+}
 }
 
 function Modal({children,close}){return <div className="back" onClick={close}><div className="modal" onClick={e=>e.stopPropagation()}>{children}</div></div>}
@@ -279,6 +290,7 @@ function Dashboard({user,close,setVer,viewOnSite,logout}){
   return <div className="cs">
     <aside className="cs-side">
       <a className="logo" href="/" onClick={e=>{e.preventDefault();go('overview')}}>9ja<b>Local</b></a><div className="meta" style={{marginTop:-4}}>…Get it done locally</div>
+            <MenuBtn/>
       <nav aria-label="Worker menu">{WNAV.map(([k,l,ic])=><button key={k} className={tab===k?'on':''} onClick={()=>go(k)}><span aria-hidden="true">{ic}</span>{l}{k==='messages'&&unread(th)>0&&<em>{unread(th)}</em>}{WSOON[k]&&<small>Soon</small>}</button>)}</nav>
       <div className="promo"><b>Grow your business on 9ja Local</b><span>Get more clients, earn more!</span><button className="gold" onClick={cta}>{ctaTxt}</button></div>
       <div className="who"><div><small>Need help?</small><b>Help &amp; Support</b></div><button onClick={()=>go('help')}>Open</button></div>
@@ -417,6 +429,7 @@ function CustomerApp({user,cats,ver,onMessage,openThread,logout}){
   return <div className="cs">
     <aside className="cs-side">
       <a className="logo" href="/" onClick={e=>{e.preventDefault();go('home')}}>9ja<b>Local</b></a><div className="meta" style={{marginTop:-4}}>…Get it done locally</div>
+            <MenuBtn/>
       <nav aria-label="Customer menu">{NAV.map(([k,l,ic])=><button key={k} className={view===k?'on':''} onClick={()=>go(k)}><span aria-hidden="true">{ic}</span>{l}{k==='messages'&&unread(th)>0&&<em>{unread(th)}</em>}{SOON[k]&&<small>Soon</small>}</button>)}</nav>
       <div className="promo"><b>Need a trusted worker near you?</b><span>9ja Local got you!</span><button className="gold" onClick={()=>go('find')}>Find a Worker →</button></div>
       <div className="who"><span className="miniav">{first[0]?.toUpperCase()}</span><div><small>Welcome back,</small><b>{first}</b><span className="badge">Customer</span></div><button onClick={logout}>Log out</button></div>
@@ -611,6 +624,7 @@ function AdminApp({user,logout}){
   const delW=w=>{if(window.confirm(`Delete ${w.name}? This removes the profile, services and messages. It cannot be undone.`))run(()=>api.adminDeleteWorker(w.id))}
   return <div className="cs adm">
     <aside className="cs-side"><a className="logo" href="/" onClick={e=>{e.preventDefault();go('overview')}}>9ja<b>Local</b></a><div className="meta" style={{marginTop:-4}}>Admin</div>
+           <MenuBtn/>
       <nav aria-label="Admin menu">{ANAV.map(([k,l,ic])=><button key={k} className={tab===k?'on':''} onClick={()=>go(k)}><span aria-hidden="true">{ic}</span>{l}{k==='reports'&&open.length>0&&<em>{open.length}</em>}</button>)}</nav>
       <div className="who"><div><small>Signed in as</small><b>{nameOf(user)}</b><span className="badge">Admin</span></div><button onClick={logout}>Log out</button></div></aside>
     <div className="cs-main">
