@@ -1,0 +1,36 @@
+
+# 9ja Local
+
+> 9ja Local is a Nigerian online service marketplace
+> that connects customers with workers and service
+> providers across Nigeria.
+
+## About
+
+9ja Local helps people discover workers offering
+different types of services in their communities.
+
+## Platform
+
+- Country: Nigeria
+- Website: https://9jalocal.com.ng/
+- Category: Service marketplace
+- Customers: People looking for services
+- Providers: Workers and service professionals
+
+## How it works
+
+1. Customers search for the service they need.
+2. Customers select their location.
+3. They discover registered service providers.
+4. Customers contact workers directly.
+
+## Coverage
+
+Nigeria, including its states, LGAs, towns
+and communities.
+
+## Main purpose
+
+Make it easier for Nigerians to find and
+connect with people offering services.
