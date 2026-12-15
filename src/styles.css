@@ -266,3 +266,8 @@ a.logo{text-decoration:none;color:inherit}
   #root .cs-side nav { display: none; }
   #root .cs-side.show nav { display: flex; flex-direction: column; overflow: visible; }
 }
+@media (max-width: 768px) {
+  #root .cs-side.show nav { align-items: stretch; flex-wrap: nowrap; gap: 2px; }
+  #root .cs-side.show nav button { width: 100%; justify-content: flex-start; gap: 14px; padding: 10px 16px; }
+  #root .cs-side.show nav button > span:first-child { width: 24px; text-align: center; }
+}
