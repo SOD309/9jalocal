@@ -24,8 +24,6 @@ export default function Home({cats,setF,openWorker,openCustomer,openLogin,childr
       <aside className="vis"><h3>Search as specifically as you need</h3>
         <div className="path"><div>State <small>e.g. Oyo</small></div><div>LGA <small>e.g. Ibadan North</small></div><div>Town or community <small>e.g. Bodija</small></div><div>Street or area <small>optional</small></div></div></aside>
     </div></section>
-    <section className="wrap sec"><h2>Browse by service</h2>
-      <div className="cats">{cats.map(c=><button key={c.id} className="cat" onClick={()=>go({cat:c.id})}><b>{c.name}</b><span>{EX[c.slug]}</span></button>)}</div></section>
     <section className="wrap sec" id="results"><h2>Workers</h2>{children}</section>
     <section className="wrap sec"><h2>How it works</h2>
       <div className="steps">{STEPS.map(([t,d],i)=><div key={t} className="step"><i>{i+1}</i><b>{t}</b><p>{d}</p></div>)}</div></section>
