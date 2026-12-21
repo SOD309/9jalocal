@@ -2,6 +2,8 @@ import {useEffect,useRef,useState} from 'react'
 import {api,bootHash} from './api'
 import Home from './Home'
 import {LOC} from './data'
+import ChatBot from './ChatBot'
+
 
 const waNum=n=>n.replace(/\D/g,'').replace(/^0/,'234')
 const grad=n=>{let h=0;for(const c of n)h=(h*31+c.charCodeAt(0))%360;return `linear-gradient(135deg,hsl(${h} 55% 36%),hsl(${(h+45)%360} 60% 50%))`}
@@ -64,6 +66,7 @@ export default function App(){
       :modal==='notworker'?<Modal close={()=>setModal(null)}><h2 style={{margin:0}}>Worker account needed</h2><p>You are signed in with a customer account. Log out, then sign up with another email and choose “Offer my services”.</p><div className="act"><button onClick={()=>setModal(null)}>OK</button></div></Modal>
       :['login','forgot','join-worker','join-customer'].includes(modal)&&<Auth mode={modal} setMode={setModal} close={()=>setModal(null)} onDone={()=>setWant(true)} onRecovery={()=>setRecovery(true)}/>}
        {recovery&&session&&<ResetPassword onDone={()=>setRecovery(false)} cancel={()=>{api.signOut();setRecovery(false);setView('home')}}/>}
+            <ChatBot/>
   </>
 }
 
